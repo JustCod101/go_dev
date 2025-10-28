@@ -1,0 +1,130 @@
+syntax = "proto3";
+
+package taskqueue;
+
+option go_package = "./pkg/rpc";
+
+import "google/protobuf/timestamp.proto";
+
+// 任务状态枚举
+enum TaskStatus {
+  PENDING = 0;
+  RUNNING = 1;
+  COMPLETED = 2;
+  FAILED = 3;
+  RETRYING = 4;
+}
+
+// 任务定义
+message Task {
+  string id = 1;
+  string type = 2;
+  string payload = 3; // JSON格式的任务参数
+  TaskStatus status = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp started_at = 6;
+  google.protobuf.Timestamp completed_at = 7;
+  string worker_id = 8;
+  int32 retry_count = 9;
+  int32 max_retries = 10;
+  int64 timeout_seconds = 11;
+  string result = 12; // JSON格式的结果
+  string error = 13;
+}
+
+// 提交任务请求
+message SubmitTaskRequest {
+  string type = 1;
+  string payload = 2; // JSON格式
+  int32 max_retries = 3;
+  int64 timeout_seconds = 4;
+}
+
+// 提交任务响应
+message SubmitTaskResponse {
+  string task_id = 1;
+  bool success = 2;
+  string error = 3;
+}
+
+// 获取任务请求
+message GetTaskRequest {
+  string worker_id = 1;
+  repeated string supported_types = 2; // Worker支持的任务类型
+}
+
+// 获取任务响应
+message GetTaskResponse {
+  Task task = 1;
+  bool has_task = 2;
+}
+
+// 完成任务请求
+message CompleteTaskRequest {
+  string task_id = 1;
+  string worker_id = 2;
+  bool success = 3;
+  string result = 4; // JSON格式
+  string error = 5;
+  int64 duration_ms = 6;
+}
+
+// 完成任务响应
+message CompleteTaskResponse {
+  bool success = 1;
+  string error = 2;
+}
+
+// 心跳请求
+message HeartbeatRequest {
+  string worker_id = 1;
+  repeated string supported_types = 2;
+  string status = 3; // "idle", "busy"
+}
+
+// 心跳响应
+message HeartbeatResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+// 查询任务状态请求
+message QueryTaskRequest {
+  string task_id = 1;
+}
+
+// 查询任务状态响应
+message QueryTaskResponse {
+  Task task = 1;
+  bool found = 2;
+}
+
+// Broker服务 - 客户端调用
+service BrokerService {
+  // 提交任务
+  rpc SubmitTask(SubmitTaskRequest) returns (SubmitTaskResponse);
+  
+  // 查询任务状态
+  rpc QueryTask(QueryTaskRequest) returns (QueryTaskResponse);
+  
+  // Worker心跳
+  rpc WorkerHeartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  
+  // Worker请求任务
+  rpc RequestTask(GetTaskRequest) returns (GetTaskResponse);
+  
+  // Worker报告任务完成
+  rpc ReportTaskCompletion(CompleteTaskRequest) returns (CompleteTaskResponse);
+}
+
+// Worker服务 - Broker调用Worker
+service WorkerService {
+  // 获取任务
+  rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
+  
+  // 完成任务
+  rpc CompleteTask(CompleteTaskRequest) returns (CompleteTaskResponse);
+  
+  // 心跳
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+}

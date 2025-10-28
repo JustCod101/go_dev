@@ -1,0 +1,264 @@
+syntax = "proto3";
+
+package gfs;
+
+option go_package = "mini-gfs/proto/gfs";
+
+import "google/protobuf/timestamp.proto";
+
+// Master 服务定义
+service MasterService {
+  // 获取文件信息
+  rpc GetFileInfo(GetFileInfoRequest) returns (GetFileInfoResponse);
+  
+  // 创建文件
+  rpc CreateFile(CreateFileRequest) returns (CreateFileResponse);
+  
+  // 删除文件
+  rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
+  
+  // 获取 Chunk 位置信息
+  rpc GetChunkLocations(GetChunkLocationsRequest) returns (GetChunkLocationsResponse);
+  
+  // 申请租约
+  rpc RequestLease(RequestLeaseRequest) returns (RequestLeaseResponse);
+  
+  // 撤销租约
+  rpc RevokeLease(RevokeLeaseRequest) returns (RevokeLeaseResponse);
+  
+  // 延长租约
+  rpc ExtendLease(ExtendLeaseRequest) returns (ExtendLeaseResponse);
+  
+  // Chunkserver 心跳
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  
+  // 注册 Chunkserver
+  rpc RegisterChunkserver(RegisterChunkserverRequest) returns (RegisterChunkserverResponse);
+}
+
+// Chunkserver 服务定义
+service ChunkserverService {
+  // 读取 Chunk 数据
+  rpc ReadChunk(ReadChunkRequest) returns (ReadChunkResponse);
+  
+  // 写入 Chunk 数据
+  rpc WriteChunk(WriteChunkRequest) returns (WriteChunkResponse);
+  
+  // 追加 Chunk 数据
+  rpc AppendChunk(AppendChunkRequest) returns (AppendChunkResponse);
+  
+  // 复制 Chunk
+  rpc ReplicateChunk(ReplicateChunkRequest) returns (ReplicateChunkResponse);
+  
+  // 删除 Chunk
+  rpc DeleteChunk(DeleteChunkRequest) returns (DeleteChunkResponse);
+  
+  // 获取 Chunk 校验和
+  rpc GetChunkChecksum(GetChunkChecksumRequest) returns (GetChunkChecksumResponse);
+}
+
+// 通用消息类型
+message ChunkHandle {
+  uint64 handle = 1;
+}
+
+message ChunkVersion {
+  uint64 version = 1;
+}
+
+message ServerInfo {
+  string id = 1;
+  string address = 2;
+  int32 port = 3;
+}
+
+message ChunkLocation {
+  ChunkHandle handle = 1;
+  ChunkVersion version = 2;
+  repeated ServerInfo locations = 3;
+  ServerInfo primary = 4;
+  string lease_id = 5;
+  google.protobuf.Timestamp lease_expires = 6;
+}
+
+// Master 服务请求/响应消息
+message GetFileInfoRequest {
+  string filename = 1;
+}
+
+message GetFileInfoResponse {
+  bool exists = 1;
+  int64 size = 2;
+  repeated ChunkHandle chunks = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  string error_message = 6;
+}
+
+message CreateFileRequest {
+  string filename = 1;
+}
+
+message CreateFileResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message DeleteFileRequest {
+  string filename = 1;
+}
+
+message DeleteFileResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message GetChunkLocationsRequest {
+  ChunkHandle chunk_handle = 1;
+}
+
+message GetChunkLocationsResponse {
+  ChunkLocation location = 1;
+  string error_message = 2;
+}
+
+message RequestLeaseRequest {
+  ChunkHandle chunk_handle = 1;
+  string operation = 2; // "read" or "write"
+  string client_id = 3;
+}
+
+message RequestLeaseResponse {
+  bool success = 1;
+  Lease lease = 2;
+  ChunkLocation primary_location = 3; // 写操作的主副本位置
+  ChunkLocation locations = 4; // 读操作的所有可用位置
+  string error_message = 5;
+}
+
+message RevokeLeaseRequest {
+  ChunkHandle chunk_handle = 1;
+  uint64 lease_id = 2;
+}
+
+message RevokeLeaseResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message ExtendLeaseRequest {
+  ChunkHandle chunk_handle = 1;
+  uint64 lease_id = 2;
+}
+
+message ExtendLeaseResponse {
+  bool success = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  string error_message = 3;
+}
+
+message Lease {
+  uint64 id = 1;
+  ChunkHandle chunk_handle = 2;
+  string client_id = 3;
+  string operation = 4;
+  google.protobuf.Timestamp expires_at = 5;
+}
+
+message HeartbeatRequest {
+  ServerInfo server_info = 1;
+  repeated ChunkHandle chunks = 2;
+  int64 available_space = 3;
+}
+
+message HeartbeatResponse {
+  repeated ChunkHandle chunks_to_delete = 1;
+  repeated ReplicationTask replication_tasks = 2;
+  string error_message = 3;
+}
+
+message RegisterChunkserverRequest {
+  ServerInfo server_info = 1;
+}
+
+message RegisterChunkserverResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message ReplicationTask {
+  ChunkHandle chunk_handle = 1;
+  ChunkVersion version = 2;
+  ServerInfo source = 3;
+  ServerInfo target = 4;
+}
+
+// Chunkserver 服务请求/响应消息
+message ReadChunkRequest {
+  ChunkHandle chunk_handle = 1;
+  int64 offset = 2;
+  int64 length = 3;
+}
+
+message ReadChunkResponse {
+  bytes data = 1;
+  int64 bytes_read = 2;
+  string error_message = 3;
+}
+
+message WriteChunkRequest {
+  ChunkHandle chunk_handle = 1;
+  ChunkVersion version = 2;
+  int64 offset = 3;
+  bytes data = 4;
+  string lease_id = 5;
+}
+
+message WriteChunkResponse {
+  bool success = 1;
+  int64 bytes_written = 2;
+  string error_message = 3;
+}
+
+message AppendChunkRequest {
+  ChunkHandle chunk_handle = 1;
+  ChunkVersion version = 2;
+  bytes data = 3;
+  string lease_id = 4;
+}
+
+message AppendChunkResponse {
+  bool success = 1;
+  int64 offset = 2;
+  int64 bytes_written = 3;
+  string error_message = 4;
+}
+
+message ReplicateChunkRequest {
+  ChunkHandle chunk_handle = 1;
+  ChunkVersion version = 2;
+  ServerInfo source = 3;
+}
+
+message ReplicateChunkResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message DeleteChunkRequest {
+  ChunkHandle chunk_handle = 1;
+}
+
+message DeleteChunkResponse {
+  bool success = 1;
+  string error_message = 2;
+}
+
+message GetChunkChecksumRequest {
+  ChunkHandle chunk_handle = 1;
+}
+
+message GetChunkChecksumResponse {
+  uint32 checksum = 1;
+  string error_message = 2;
+}
